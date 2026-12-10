@@ -46,14 +46,16 @@ export const City2DView: React.FC<City2DViewProps> = ({
         )
       : undefined);
 
-  const enRouteIncident = activeIncidents.find((i) => i.status === 'EN_ROUTE');
-  const enRouteRoad = enRouteIncident
-    ? MOCK_ROADS.find(
+  const enRouteRoads = activeIncidents
+    .filter((i) => i.status === 'EN_ROUTE')
+    .map((inc) =>
+      MOCK_ROADS.find(
         (r) =>
           r.fromBuildingId === FIRE_STATION_ID &&
-          r.toBuildingId === enRouteIncident.buildingId
+          r.toBuildingId === inc.buildingId
       )
-    : undefined;
+    )
+    .filter((road): road is NonNullable<typeof road> => Boolean(road));
 
   const routePathD = (points: { x: number; y: number }[]) =>
     points.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
@@ -118,14 +120,14 @@ export const City2DView: React.FC<City2DViewProps> = ({
           </>
         )}
 
-        {/* รถดับเพลิงเคลื่อนที่ตามเส้นทางเมื่อสถานะเป็น EN_ROUTE */}
-        {enRouteRoad && (
-          <g>
+        {/* รถดับเพลิงเคลื่อนที่ตามเส้นทางเมื่อสถานะเป็น EN_ROUTE (รองรับหลายคันพร้อมกัน) */}
+        {enRouteRoads.map((road) => (
+          <g key={`truck-${road.id}`}>
             <circle r="14" fill="#2563EB" stroke="#FFFFFF" strokeWidth="3">
               <animateMotion
                 dur="4s"
                 repeatCount="indefinite"
-                path={routePathD(enRouteRoad.points2D)}
+                path={routePathD(road.points2D)}
               />
             </circle>
             <text
@@ -138,11 +140,11 @@ export const City2DView: React.FC<City2DViewProps> = ({
               <animateMotion
                 dur="4s"
                 repeatCount="indefinite"
-                path={routePathD(enRouteRoad.points2D)}
+                path={routePathD(road.points2D)}
               />
             </text>
           </g>
-        )}
+        ))}
 
         {/* กล่องโปร่งแสงทับตำแหน่งบล็อกสีน้ำเงินของอาคารทั้ง 7 หลัง */}
         {buildings.map((bld) => {

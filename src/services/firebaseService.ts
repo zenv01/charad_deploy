@@ -15,11 +15,14 @@ const firebaseConfig = {
 };
 
 export function isFirebaseConfigured(): boolean {
-  return Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
+  return Boolean(
+    (firebaseConfig.apiKey && firebaseConfig.projectId) ||
+      firebaseConfig.databaseURL
+  );
 }
 
 export function getFirebaseApp(): FirebaseApp | null {
-  if (!isFirebaseConfigured()) return null;
+  if (!firebaseConfig.apiKey || !firebaseConfig.projectId) return null;
   if (getApps().length > 0) return getApps()[0];
   return initializeApp(firebaseConfig);
 }
@@ -55,9 +58,40 @@ export function subscribeToSensors(
   onError?: (err: Error) => void
 ): () => void {
   const app = getFirebaseApp();
-  if (!app) return () => {};
-
   const unsubscribers: Array<() => void> = [];
+
+  if (!app && firebaseConfig.databaseURL) {
+    // Fallback REST polling เมื่อตั้งแค่ VITE_FIREBASE_DATABASE_URL
+    const baseUrl = firebaseConfig.databaseURL.replace(/\/+$/, '');
+    const poll = async () => {
+      try {
+        const res = await fetch(`${baseUrl}/sensors.json`);
+        if (!res.ok) return;
+        const val = (await res.json()) as Record<string, Partial<SensorReading>> | null;
+        if (!val) return;
+        const normalized: Record<string, SensorReading> = {};
+        Object.entries(val).forEach(([buildingId, item]) => {
+          normalized[buildingId] = {
+            buildingId,
+            temperature: Number(item?.temperature ?? 0),
+            smoke: Number(item?.smoke ?? 0),
+            flame: Boolean(item?.flame ?? false),
+            active: Boolean(item?.active ?? false),
+            severity: item?.severity ?? null,
+            updatedAt: Number(item?.updatedAt ?? Date.now()),
+          };
+        });
+        onData(normalized, 'rtdb');
+      } catch (err) {
+        onError?.(err instanceof Error ? err : new Error('RTDB polling error'));
+      }
+    };
+    void poll();
+    const timer = window.setInterval(poll, 3000);
+    return () => window.clearInterval(timer);
+  }
+
+  if (!app) return () => {};
 
   // 1) Realtime Database listener (ถ้าตั้งค่า VITE_FIREBASE_DATABASE_URL ไว้)
   if (firebaseConfig.databaseURL) {

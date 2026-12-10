@@ -9,6 +9,7 @@ import {
   User,
 } from 'lucide-react';
 import { useIncidents } from '../../context/IncidentContext';
+import { evaluateSensorSeverity } from '../../services/firebaseService';
 import type { UserRole } from '../../types';
 
 interface NavbarProps {
@@ -38,7 +39,12 @@ const ROLES: { id: UserRole; label: string; shortLabel: string; icon: React.Reac
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({ isDark, onToggleTheme }) => {
-  const { role, setRole, activeIncidents } = useIncidents();
+  const { role, setRole, activeIncidents, sensorReadings } = useIncidents();
+  const pendingCount = activeIncidents.filter((i) => i.status === 'PENDING').length;
+  const sensorRiskCount = Object.values(sensorReadings).filter(
+    (r) => evaluateSensorSeverity(r) !== null
+  ).length;
+  const callCenterAlertCount = Math.max(pendingCount, sensorRiskCount);
 
   return (
     <header className="sticky top-0 z-40 border-b border-light-outline-variant bg-light-surface-container-low/95 backdrop-blur dark:border-dark-outline-variant dark:bg-dark-surface-container-low/95">
@@ -83,6 +89,12 @@ export const Navbar: React.FC<NavbarProps> = ({ isDark, onToggleTheme }) => {
           >
             {ROLES.map((r) => {
               const isActive = role === r.id;
+              const badgeCount =
+                r.id === 'CALL_CENTER'
+                  ? callCenterAlertCount
+                  : r.id === 'FIREFIGHTER'
+                  ? activeIncidents.length
+                  : 0;
               return (
                 <button
                   key={r.id}
@@ -99,6 +111,11 @@ export const Navbar: React.FC<NavbarProps> = ({ isDark, onToggleTheme }) => {
                   {r.icon}
                   <span className="hidden md:inline">{r.label}</span>
                   <span className="md:hidden">{r.shortLabel}</span>
+                  {badgeCount > 0 && (
+                    <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white animate-pulse">
+                      {badgeCount}
+                    </span>
+                  )}
                 </button>
               );
             })}

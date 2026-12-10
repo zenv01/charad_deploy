@@ -21,10 +21,17 @@ const TRAFFIC_LABEL = {
 };
 
 export const FirefighterView: React.FC<FirefighterViewProps> = ({ isDark }) => {
-  const { activeIncidents, updateIncidentStatus, setSelectedIncidentId } =
-    useIncidents();
+  const {
+    activeIncidents,
+    selectedIncident,
+    updateIncidentStatus,
+    setSelectedIncidentId,
+  } = useIncidents();
 
-  const urgentIncident = activeIncidents[0] ?? null;
+  const urgentIncident =
+    selectedIncident && selectedIncident.status !== 'RESOLVED'
+      ? selectedIncident
+      : activeIncidents[0] ?? null;
 
   return (
     <div className="space-y-6">
@@ -143,35 +150,66 @@ export const FirefighterView: React.FC<FirefighterViewProps> = ({ isDark }) => {
         <div className="space-y-6 lg:col-span-4">
           <EtaTrafficCard />
 
-          {/* Active Queue */}
-          {activeIncidents.length > 1 && (
+          {/* Active Queue - แสดงทุกจุดที่กำลังเกิดเหตุ ให้เลือก/สั่งกำลังเดินทาง/ปิดเคสแยกทีละตึกได้ */}
+          {activeIncidents.length > 0 && (
             <div className="rounded-xl border border-light-outline-variant bg-light-surface-container p-4 dark:border-dark-outline-variant dark:bg-dark-surface-container">
               <h3 className="font-title text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
-                เหตุการณ์อื่นที่รอการช่วยเหลือ ({activeIncidents.length - 1})
+                จุดเกิดเหตุที่กำลังปฏิบัติการ ({activeIncidents.length})
               </h3>
-              <div className="mt-3 space-y-2">
-                {activeIncidents.slice(1).map((inc) => (
-                  <div
-                    key={inc.id}
-                    className="flex items-center justify-between rounded-lg border border-light-outline-variant/60 bg-light-surface-container-low px-3 py-2 text-xs dark:border-dark-outline-variant/60 dark:bg-dark-surface-container-low"
-                  >
-                    <div>
-                      <div className="font-semibold text-light-on-surface dark:text-dark-on-surface">
-                        {inc.buildingName}
+              <p className="mt-0.5 text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                คลิกเลือกอาคารเพื่อดูเส้นทาง หรือสั่งกำลังเดินทาง/ปิดเคสแยกทีละจุด
+              </p>
+              <div className="mt-3 space-y-2.5">
+                {activeIncidents.map((inc) => {
+                  const isFocused = urgentIncident?.id === inc.id;
+                  const isEnRoute = inc.status === 'EN_ROUTE';
+                  return (
+                    <div
+                      key={inc.id}
+                      onClick={() => setSelectedIncidentId(inc.id)}
+                      className={`cursor-pointer rounded-lg border px-3 py-2.5 text-xs transition-colors ${
+                        isFocused
+                          ? 'border-light-primary bg-light-primary-container/25 dark:border-dark-primary dark:bg-dark-primary-container/25'
+                          : 'border-light-outline-variant/60 bg-light-surface-container-low hover:border-light-outline dark:border-dark-outline-variant/60 dark:bg-dark-surface-container-low'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-light-on-surface dark:text-dark-on-surface">
+                            {isFocused ? '📍 ' : ''}
+                            {inc.buildingName}
+                          </div>
+                          <div className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            {inc.id} • {inc.severity} • {inc.status}
+                          </div>
+                        </div>
                       </div>
-                      <div className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        {inc.id} • {inc.severity}
+                      <div
+                        className="mt-2 flex flex-wrap gap-1.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          disabled={isEnRoute}
+                          onClick={() => {
+                            setSelectedIncidentId(inc.id);
+                            updateIncidentStatus(inc.id, 'EN_ROUTE');
+                          }}
+                          className="rounded-md bg-light-secondary-container px-2.5 py-1 text-[11px] font-semibold text-light-on-secondary-container transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-dark-secondary-container dark:text-dark-on-secondary-container"
+                        >
+                          {isEnRoute ? '🚒 กำลังเดินทางแล้ว' : '🚒 กำลังเดินทาง'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateIncidentStatus(inc.id, 'RESOLVED')}
+                          className="rounded-md bg-light-safe-container px-2.5 py-1 text-[11px] font-semibold text-light-on-safe-container transition-opacity hover:opacity-90 dark:bg-dark-safe-container dark:text-dark-on-safe-container"
+                        >
+                          ✅ ควบคุมเพลิงสำเร็จ
+                        </button>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => updateIncidentStatus(inc.id, 'RESOLVED')}
-                      className="rounded-md bg-light-safe-container px-2.5 py-1 text-[11px] font-semibold text-light-on-safe-container dark:bg-dark-safe-container dark:text-dark-on-safe-container"
-                    >
-                      ปิดเคส
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

@@ -1,19 +1,20 @@
 import { sendLinePush } from './linePush.mjs';
 
 /**
- * Mapping B1-B7 (จากบอร์ด 1 & บอร์ด 2) -> อาคารบนผังเมืองใหม่ (แบบ B: ข้ามสถานีดับเพลิงไปไว้ B7)
+ * Mapping B1-B7 (จากบอร์ด 1 & บอร์ด 2) -> อาคารบนผังเมืองใหม่ (เรียง 1-6 + 7 สถานีดับเพลิง)
  */
 export const BUILDING_MAP = [
-  { bitIndex: 0, buildingId: 'BLD-02', buildingName: 'ห้างสรรพสินค้า (Mall)' },
-  { bitIndex: 1, buildingId: 'BLD-03', buildingName: 'หอพัก 1 (Dormitory 1)' },
-  { bitIndex: 2, buildingId: 'BLD-04', buildingName: 'โรงพยาบาล (Hospital)' },
-  { bitIndex: 3, buildingId: 'BLD-05', buildingName: 'RS Tower' },
+  { bitIndex: 0, buildingId: 'BLD-04', buildingName: 'โรงพยาบาล (Hospital)' },
+  { bitIndex: 1, buildingId: 'BLD-05', buildingName: 'RS Tower' },
+  { bitIndex: 2, buildingId: 'BLD-02', buildingName: 'ห้างสรรพสินค้า (Mall)' },
+  { bitIndex: 3, buildingId: 'BLD-07', buildingName: 'คอนโด (Condo)' },
   { bitIndex: 4, buildingId: 'BLD-06', buildingName: 'หอพัก 2 (Dormitory 2)' },
-  { bitIndex: 5, buildingId: 'BLD-07', buildingName: 'คอนโด (Condo)' },
+  { bitIndex: 5, buildingId: 'BLD-03', buildingName: 'หอพัก 1 (Dormitory 1)' },
   { bitIndex: 6, buildingId: 'BLD-01', buildingName: 'สถานีดับเพลิง (Fire Station)' },
 ];
 
-const DEFAULT_SENSOR_BUILDING_ID = 'BLD-02';
+const DEFAULT_SENSOR_BUILDING_ID = 'BLD-04';
+const LINE_COOLDOWN_MS = 120_000; // กันส่ง LINE ซ้ำในตึกเดิมภายใน 2 นาที
 
 function computeSeverity({ active, flame, smoke, temperature, risk }) {
   const sensorExceeded = flame || temperature >= 65 || smoke >= 600;
@@ -98,9 +99,11 @@ export async function handleSensorAlert(payload, config) {
 
     const prevRecord = existingSensors[entry.buildingId] || {};
     let alertSent = Boolean(prevRecord.alertSent);
+    let lastAlertAt = Number(prevRecord.lastAlertAt ?? 0);
+    const inCooldown = lastAlertAt > 0 && now - lastAlertAt < LINE_COOLDOWN_MS;
 
     const isDanger = severity === 'MODERATE' || severity === 'CRITICAL';
-    if (isDanger && !alertSent) {
+    if (isDanger && !alertSent && !inCooldown) {
       const lineRes = await sendLinePush(
         {
           incidentId: `IOT-${entry.buildingId}`,
@@ -123,27 +126,37 @@ export async function handleSensorAlert(payload, config) {
 
       if (lineRes.ok) {
         alertSent = true;
+        lastAlertAt = now;
       }
       lineNotifications.push({
         buildingId: entry.buildingId,
         ok: lineRes.ok,
         error: lineRes.error,
       });
-    } else if (!severity) {
+    } else if (!severity && !bitActive && smoke < 250 && temperature < 45 && !flame) {
+      // รีเซ็ตเมื่อค่าลดลงต่ำกว่าเกณฑ์ปลอดภัยชัดเจน (Hysteresis)
       alertSent = false;
     }
+
+    // ส่งค่าเซนเซอร์ที่แจ้งเหตุเฉพาะตึกที่เป็นเป้าหมาย (isTarget)
+    // ตึกที่ไม่ได้เกิดเหตุให้เป็นค่าปกติ เพื่อไม่ให้เว็บแจ้งไฟไหม้ทุกตึกพร้อมกัน
+    const buildingTemp = isTarget ? temperature : Math.min(temperature, 32);
+    const buildingSmoke = isTarget ? smoke : 0;
+    const buildingFlame = isTarget ? flame : false;
+    const buildingRisk = isTarget ? risk : 0;
 
     updatedSensors[entry.buildingId] = {
       buildingId: entry.buildingId,
       buildingName: entry.buildingName,
       active: isTarget,
-      temperature,
-      smoke,
-      flame,
+      temperature: buildingTemp,
+      smoke: buildingSmoke,
+      flame: buildingFlame,
       humidity,
-      risk,
+      risk: buildingRisk,
       severity,
       alertSent,
+      lastAlertAt,
       updatedAt: now,
     };
   }

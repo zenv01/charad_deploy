@@ -66,7 +66,18 @@ function loadStoredIncidents(): Incident[] {
     const raw = localStorage.getItem(STORAGE_KEYS.INCIDENTS);
     if (!raw) return INITIAL_INCIDENTS;
     const parsed = JSON.parse(raw) as Incident[];
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_INCIDENTS;
+    if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_INCIDENTS;
+
+    // ป้องกันรหัสซ้ำที่อาจค้างอยู่ใน localStorage เดิม
+    const seenIds = new Set<string>();
+    return parsed.map((inc, idx) => {
+      let id = inc.id;
+      if (seenIds.has(id)) {
+        id = `${inc.id}-${inc.buildingId}-${idx}`;
+      }
+      seenIds.add(id);
+      return id === inc.id ? inc : { ...inc, id };
+    });
   } catch {
     return INITIAL_INCIDENTS;
   }
@@ -110,6 +121,7 @@ export const IncidentProvider: React.FC<{ children: React.ReactNode }> = ({
   >(isFirebaseConfigured() ? 'standby' : 'unconfigured');
   const incidentsRef = useRef<Incident[]>(incidents);
   incidentsRef.current = incidents;
+  const incidentSeqRef = useRef<number>(42 + incidents.length);
 
   useEffect(() => {
     try {
@@ -163,9 +175,10 @@ export const IncidentProvider: React.FC<{ children: React.ReactNode }> = ({
       const { trafficStatus, etaMinutesRange, distanceKm } =
         calculateTrafficAndEta(input.buildingId);
 
-      const nextNum = 42 + incidents.length;
+      incidentSeqRef.current += 1;
+      const nextNum = incidentSeqRef.current;
       const newIncident: Incident = {
-        id: `INC-2026-${String(nextNum).padStart(3, '0')}`,
+        id: `INC-2026-${String(nextNum).padStart(3, '0')}-${input.buildingId}`,
         buildingId: input.buildingId,
         buildingName: building?.name ?? 'ไม่ระบุอาคาร',
         severity: input.severity,
@@ -218,7 +231,7 @@ export const IncidentProvider: React.FC<{ children: React.ReactNode }> = ({
 
       return newIncident;
     },
-    [buildings, incidents.length, pushToast]
+    [buildings, pushToast]
   );
 
   const sendTestLineAlert = useCallback(async (): Promise<boolean> => {

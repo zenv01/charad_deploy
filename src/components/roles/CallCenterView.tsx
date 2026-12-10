@@ -1,7 +1,16 @@
 import React, { useState } from 'react';
-import { BellRing, CheckCircle2, Headphones, Send, ShieldAlert } from 'lucide-react';
+import {
+  AlertTriangle,
+  BellRing,
+  CheckCircle2,
+  Headphones,
+  Send,
+  ShieldAlert,
+} from 'lucide-react';
 import { useIncidents } from '../../context/IncidentContext';
+import { evaluateSensorSeverity } from '../../services/firebaseService';
 import type { FireSeverity, IncidentStatus } from '../../types';
+import { SensorTelemetryCard } from '../dashboard/SensorTelemetryCard';
 import { CityMapContainer } from '../map/CityMapContainer';
 
 interface CallCenterViewProps {
@@ -41,13 +50,28 @@ const STATUS_DISPLAY: Record<
 
 export const CallCenterView: React.FC<CallCenterViewProps> = ({ isDark }) => {
   const {
+    buildings,
     incidents,
+    sensorReadings,
     sendTestLineAlert,
     updateIncidentStatus,
     updateIncidentSeverity,
     setSelectedIncidentId,
   } = useIncidents();
   const [isTestingLine, setIsTestingLine] = useState(false);
+
+  const sensorRiskAlerts = Object.values(sensorReadings)
+    .map((reading) => {
+      const severity = evaluateSensorSeverity(reading);
+      if (!severity) return null;
+      const building = buildings.find((b) => b.id === reading.buildingId);
+      return {
+        reading,
+        severity,
+        buildingName: building?.name ?? reading.buildingId,
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
 
   const handleTestLine = async () => {
     setIsTestingLine(true);
@@ -110,6 +134,55 @@ export const CallCenterView: React.FC<CallCenterViewProps> = ({ isDark }) => {
           </div>
         </div>
       </div>
+
+      {/* IoT Sensor Risk Alert Banner */}
+      {sensorRiskAlerts.length > 0 && (
+        <div
+          role="alert"
+          className="rounded-xl border-2 border-orange-500 bg-orange-500/15 p-4 shadow-md"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-orange-700 dark:text-orange-300">
+              <AlertTriangle className="h-5 w-5 animate-pulse" />
+              <h2 className="font-title text-sm font-bold">
+                แจ้งเตือนด่วน: ตรวจพบความเสี่ยงจาก IoT Sensor ({sensorRiskAlerts.length} อาคาร)
+              </h2>
+            </div>
+            <span className="text-[11px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              ระบบสร้างเคสรอรับเรื่องให้อัตโนมัติแล้ว
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {sensorRiskAlerts.map(({ reading, severity, buildingName }) => (
+              <div
+                key={reading.buildingId}
+                className="flex items-center justify-between rounded-lg border border-orange-500/40 bg-light-surface-container-lowest/90 px-3 py-2 text-xs dark:bg-dark-surface-container-lowest/90"
+              >
+                <div>
+                  <span className="font-bold text-light-on-surface dark:text-dark-on-surface">
+                    {buildingName}
+                  </span>
+                  <div className="mt-0.5 font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    อุณหภูมิ {reading.temperature.toFixed(1)}°C • ควัน {reading.smoke} •{' '}
+                    {reading.flame ? '🔥 พบเปลวไฟ!' : 'ไม่พบเปลวไฟ'}
+                  </div>
+                </div>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    severity === 'CRITICAL'
+                      ? 'bg-red-600 text-white'
+                      : severity === 'MODERATE'
+                      ? 'bg-orange-500 text-white'
+                      : 'bg-amber-400 text-slate-950'
+                  }`}
+                >
+                  {severity}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Incidents Table */}
       <div className="overflow-hidden rounded-xl border border-light-outline-variant bg-light-surface-container dark:border-dark-outline-variant dark:bg-dark-surface-container">
@@ -231,7 +304,8 @@ export const CallCenterView: React.FC<CallCenterViewProps> = ({ isDark }) => {
         </div>
       </div>
 
-      {/* Live Map Reference */}
+      {/* Live Sensor Telemetry & Map Reference */}
+      <SensorTelemetryCard />
       <CityMapContainer isDark={isDark} />
     </div>
   );

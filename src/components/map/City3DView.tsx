@@ -388,7 +388,7 @@ export const City3DView: React.FC<City3DViewProps> = ({
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
   const bgColor = isDark ? '#000F21' : '#DCE9FF';
 
-  const enRouteIncident = activeIncidents.find((i) => i.status === 'EN_ROUTE');
+  const enRouteIncidents = activeIncidents.filter((i) => i.status === 'EN_ROUTE');
   const activeRouteBuildingId =
     selectedIncident && selectedIncident.status !== 'RESOLVED'
       ? selectedIncident.buildingId
@@ -453,10 +453,13 @@ export const City3DView: React.FC<City3DViewProps> = ({
           );
         })}
 
-        {/* รถดับเพลิงเคลื่อนที่เมื่อกด En Route */}
-        {enRouteIncident && (
-          <AnimatedFireTruck targetBuildingId={enRouteIncident.buildingId} />
-        )}
+        {/* รถดับเพลิงเคลื่อนที่เมื่อกด En Route (รองรับหลายคันพร้อมกัน) */}
+        {enRouteIncidents.map((inc) => (
+          <AnimatedFireTruck
+            key={`truck-3d-${inc.id}`}
+            targetBuildingId={inc.buildingId}
+          />
+        ))}
 
         <OrbitControls
           ref={controlsRef}
