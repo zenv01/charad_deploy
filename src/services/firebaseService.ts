@@ -40,6 +40,9 @@ export function evaluateSensorSeverity(
   if (reading.smoke >= 200 || reading.temperature >= 42) {
     return 'LOW';
   }
+  if (reading.active) {
+    return reading.severity ?? 'MODERATE';
+  }
   return null;
 }
 
@@ -73,6 +76,8 @@ export function subscribeToSensors(
               temperature: Number(item?.temperature ?? 0),
               smoke: Number(item?.smoke ?? 0),
               flame: Boolean(item?.flame ?? false),
+              active: Boolean(item?.active ?? false),
+              severity: item?.severity ?? null,
               updatedAt: Number(item?.updatedAt ?? Date.now()),
             };
           });

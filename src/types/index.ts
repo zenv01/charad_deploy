@@ -74,8 +74,10 @@ export interface ToastMessage {
 export interface SensorReading {
   buildingId: string;
   temperature: number; // °C
-  smoke: number;       // ppm
+  smoke: number;       // ppm / ADC (0-1023)
   flame: boolean;
+  active?: boolean;
+  severity?: FireSeverity | null;
   updatedAt: number;
 }
 

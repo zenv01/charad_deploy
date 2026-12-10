@@ -37,7 +37,10 @@ interface IncidentContextValue {
   selectedIncident: Incident | null;
   selectedIncidentId: string | null;
   setSelectedIncidentId: (id: string | null) => void;
-  reportFire: (input: NewIncidentInput) => Promise<Incident>;
+  reportFire: (
+    input: NewIncidentInput,
+    options?: { skipLineNotify?: boolean }
+  ) => Promise<Incident>;
   sendTestLineAlert: () => Promise<boolean>;
   updateIncidentStatus: (id: string, status: IncidentStatus) => void;
   updateIncidentSeverity: (id: string, severity: FireSeverity) => void;
@@ -152,7 +155,10 @@ export const IncidentProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const reportFire = useCallback(
-    async (input: NewIncidentInput): Promise<Incident> => {
+    async (
+      input: NewIncidentInput,
+      options?: { skipLineNotify?: boolean }
+    ): Promise<Incident> => {
       const building = buildings.find((b) => b.id === input.buildingId);
       const { trafficStatus, etaMinutesRange, distanceKm } =
         calculateTrafficAndEta(input.buildingId);
@@ -176,6 +182,15 @@ export const IncidentProvider: React.FC<{ children: React.ReactNode }> = ({
 
       setIncidents((prev) => [newIncident, ...prev]);
       setSelectedIncidentId(newIncident.id);
+
+      if (options?.skipLineNotify) {
+        pushToast({
+          title: `🚨 ตรวจพบเหตุจาก IoT Sensor (${newIncident.buildingName})`,
+          description: `ระดับ ${newIncident.severity}: ${newIncident.description}`,
+          variant: 'warning',
+        });
+        return newIncident;
+      }
 
       // ส่งแจ้งเตือนเข้า LINE Messaging API ผ่าน Backend Route (/api/notify-line)
       const lineResult = await sendLineFireAlert({
@@ -210,7 +225,7 @@ export const IncidentProvider: React.FC<{ children: React.ReactNode }> = ({
     const result = await sendLineFireAlert({
       incidentId: 'TEST-LINE-ALERT',
       title: 'ทดสอบระบบแจ้งเตือนเหตุเพลิงไหม้ (Test Alert)',
-      location: 'อาคารเรียนรวม 1 (ทดสอบระบบ)',
+      location: 'ห้างสรรพสินค้า Mall (ทดสอบระบบ)',
       severity: 'MODERATE',
       description: 'ข้อความทดสอบการเชื่อมต่อ LINE Messaging API จากศูนย์ Call Center',
       timestamp: new Date().toISOString(),
@@ -341,15 +356,18 @@ export const IncidentProvider: React.FC<{ children: React.ReactNode }> = ({
           );
           if (alreadyActive) return;
 
-          void reportFire({
-            buildingId: reading.buildingId,
-            severity: detectedSeverity,
-            description: `ตรวจพบค่าผิดปกติจาก Sensor อัตโนมัติ (อุณหภูมิ ${reading.temperature}°C, ควัน ${reading.smoke} ppm${
-              reading.flame ? ', พบเปลวไฟ!' : ''
-            })`,
-            reporterName: 'IoT Fire Sensor (Firebase)',
-            reporterPhone: '-',
-          });
+          void reportFire(
+            {
+              buildingId: reading.buildingId,
+              severity: detectedSeverity,
+              description: `ตรวจพบค่าผิดปกติจาก Sensor อัตโนมัติ (อุณหภูมิ ${reading.temperature}°C, ควัน ${reading.smoke}${
+                reading.flame ? ', พบเปลวไฟ!' : ''
+              })`,
+              reporterName: 'IoT Fire Sensor (Firebase)',
+              reporterPhone: '-',
+            },
+            { skipLineNotify: true }
+          );
         });
       },
       (err) => {
